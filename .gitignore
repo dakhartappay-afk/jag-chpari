@@ -2,3 +2,8 @@ output/
 videos/
 __pycache__/
 *.pyc
+
+.gradle/
+**/.gradle/
+build/
+**/build/
