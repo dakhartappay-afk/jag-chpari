@@ -150,6 +150,35 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams.MATCH_PARENT, dp(110)
         ).apply { setMargins(0, dp(16), 0, dp(12)) })
 
+        root.addView(makeButton("🤖 لارښوونه Gemini ته ولېږه") {
+            val command = instruction.text.toString().trim()
+            if (command.isBlank()) {
+                status.text = "لومړی خپله لارښوونه ولیکه."
+            } else {
+                status.text = "Gemini ستا لارښوونه تحلیلوي..."
+                AIAnalysisEngine.analyze(this, command) { result ->
+                    runOnUiThread {
+                        try {
+                            if (result.startsWith("د AI تحلیل ستونزه:")) {
+                                throw Exception(result)
+                            }
+                            val clean = result.removePrefix("```json")
+                                .removePrefix("```").removeSuffix("```").trim()
+                            val json = org.json.JSONObject(clean)
+                            val filterId = json.optString("filterId", "")
+                            if (VideoFilterEngine.filters.none { it.id == filterId }) {
+                                throw Exception("Gemini ناسم فلټر ټاکلی.")
+                            }
+                            selectedFilterId = filterId
+                            status.text = "Gemini لارښوونه ومنله. فلټر: ${VideoFilterEngine.getFilter(filterId).name}"
+                        } catch (e: Exception) {
+                            status.text = "د Gemini ځواب ستونزه: ${e.message}"
+                        }
+                    }
+                }
+            }
+        })
+
         root.addView(makeButton("📁 د ویډیو فولډر انتخاب کړه") {
             chooseFolder()
         })
@@ -192,48 +221,24 @@ class MainActivity : Activity() {
 
         root.addView(makeButton("✨ ټاکل شوی فلټر په ویډیو ولګوه") {
             val video = selectedVideo
-            val folder = folderUri?.let { DocumentFile.fromTreeUri(this, it) }
-            if (video == null || folder == null) {
-                status.text = "لومړی فولډر او ویډیو انتخاب کړه."
+            val folder = folderUri?.let {
+                DocumentFile.fromTreeUri(this, it)
+            }
+
+            if (video == null || !video.exists() || !video.canRead()) {
+                status.text = "لومړی یوه ویډیو انتخاب کړه."
+            } else if (folder == null || !folder.exists() || !folder.canWrite()) {
+                status.text = "فولډر ته د خوندي کولو اجازه نشته. بیا فولډر انتخاب کړه."
             } else {
-                val userCommand = instruction.text.toString().trim()
-
-                if (userCommand.isBlank()) {
-                    status.text = "لومړی خپله لارښوونه ولیکه."
-                } else {
-                    status.text = "Gemini ستا لارښوونه تحلیلوي..."
-                    AIAnalysisEngine.analyze(this, userCommand) { result ->
-                        runOnUiThread {
-                            try {
-                                if (result.startsWith("د AI تحلیل ستونزه:")) {
-                                    throw Exception(result)
-                                }
-
-                                val clean = result
-                                    .removePrefix("```json")
-                                    .removePrefix("```")
-                                    .removeSuffix("```")
-                                    .trim()
-
-                                val json = org.json.JSONObject(clean)
-                                val filterId = json.optString("filterId", "")
-                                if (VideoFilterEngine.filters.none { it.id == filterId }) {
-                                    throw Exception("Gemini ناسم فلټر ټاکلی.")
-                                }
-
-                                val filterName =
-                                    VideoFilterEngine.getFilter(filterId).name
-                                status.text = "Gemini پلان: $filterName. ایډیټ پیلېږي..."
-
-                                VideoExportEngine.export(
-                                    this, video.uri, folder, filterId
-                                ) { message ->
-                                    runOnUiThread { status.text = message }
-                                }
-                            } catch (e: Exception) {
-                                status.text = "د AI پایلې ستونزه: ${e.message}"
-                            }
-                        }
+                status.text = "فلټر په ویډیو لګېږي..."
+                VideoExportEngine.export(
+                    this,
+                    video.uri,
+                    folder,
+                    selectedFilterId
+                ) { message ->
+                    runOnUiThread {
+                        status.text = message
                     }
                 }
             }
@@ -297,47 +302,69 @@ class MainActivity : Activity() {
         }
 
         val folder = DocumentFile.fromTreeUri(this, uri)
-        if (folder == null || !folder.canRead()) {
+        if (folder == null || !folder.exists() || !folder.canRead()) {
             status.text = "فولډر ته لاسرسی نشته. بیا یې انتخاب کړه."
             return
         }
 
+        status.text = "د فولډر ویډیوګانې لټول کېږي..."
         val found = mutableListOf<DocumentFile>()
+        var readErrors = 0
 
-        fun search(directory: DocumentFile) {
-            directory.listFiles().forEach { file ->
-                if (file.isDirectory) {
-                    search(file)
-                } else {
-                    val name = file.name?.lowercase() ?: ""
-                    val isVideo = file.type?.startsWith("video/") == true ||
-                        name.endsWith(".mp4") ||
-                        name.endsWith(".mkv") ||
-                        name.endsWith(".mov") ||
-                        name.endsWith(".3gp") ||
-                        name.endsWith(".webm")
+        fun search(directory: DocumentFile, depth: Int = 0) {
+            if (depth > 12) return
 
-                    if (isVideo && file.canRead()) found.add(file)
+            val children = try {
+                directory.listFiles()
+            } catch (_: Exception) {
+                readErrors++
+                return
+            }
+
+            for (file in children) {
+                try {
+                    if (file.isDirectory) {
+                        search(file, depth + 1)
+                    } else {
+                        val name = file.name?.lowercase() ?: ""
+                        val mime = file.type?.lowercase() ?: ""
+                        val isVideo = mime.startsWith("video/") ||
+                            name.endsWith(".mp4") ||
+                            name.endsWith(".mkv") ||
+                            name.endsWith(".mov") ||
+                            name.endsWith(".3gp") ||
+                            name.endsWith(".webm") ||
+                            name.endsWith(".m4v")
+
+                        if (isVideo && file.canRead()) found.add(file)
+                    }
+                } catch (_: Exception) {
+                    readErrors++
                 }
             }
         }
 
-        try {
-            search(folder)
-            videoFiles = found
-            selectedVideo = null
-            selectedText.text = "یوه ویډیو انتخاب کړه."
-            status.text = "پیدا شوې ویډیوګانې: ${found.size}"
+        search(folder)
+        videoFiles = found
+        selectedVideo = null
+        selectedText.text = "یوه ویډیو انتخاب کړه."
 
-            videoList.adapter = ArrayAdapter(
-                this,
-                android.R.layout.simple_list_item_1,
-                found.mapIndexed { index, file ->
-                    "${index + 1}. ${file.name ?: "Video"}"
-                }
-            )
-        } catch (e: Exception) {
-            status.text = "د فولډر لوستلو ستونزه: ${e.message}"
+        videoList.adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_list_item_1,
+            found.mapIndexed { index, file ->
+                "${index + 1}. ${file.name ?: "Video"}"
+            }
+        )
+
+        status.text = when {
+            found.isNotEmpty() ->
+                "پیدا شوې ویډیوګانې: ${found.size}"
+            readErrors > 0 ->
+                "ویډیو پیدا نه شوه؛ د ځینو فولډرونو لوستل ممکن نه وو."
+            else ->
+                "په ټاکل شوي فولډر کې ویډیو ونه موندل شوه. د ویډیو لرونکی فولډر وټاکه."
         }
     }
+
 }

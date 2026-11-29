@@ -11,6 +11,7 @@ import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Transformer
 import java.io.File
+import kotlin.concurrent.thread
 
 object VideoExportEngine {
 
@@ -33,24 +34,32 @@ object VideoExportEngine {
                     composition: androidx.media3.transformer.Composition,
                     exportResult: ExportResult
                 ) {
-                    try {
-                        val output = outputFolder.createFile(
-                            "video/mp4",
-                            "JagChpari_${System.currentTimeMillis()}.mp4"
-                        ) ?: throw IllegalStateException("Could not create output file")
+                    thread {
+                        var output: DocumentFile? = null
+                        try {
+                            if (!outputFolder.exists() || !outputFolder.canWrite()) {
+                                throw IllegalStateException("فولډر ته د لیکلو اجازه نشته.")
+                            }
 
-                        val inputStream = tempFile.inputStream()
-                        val outputStream = context.contentResolver.openOutputStream(output.uri)
-                            ?: throw IllegalStateException("Could not open output file")
+                            output = outputFolder.createFile(
+                                "video/mp4",
+                                "JagChpari_${System.currentTimeMillis()}.mp4"
+                            ) ?: throw IllegalStateException("د ویډیو فایل جوړ نه شو.")
 
-                        inputStream.use { input ->
-                            outputStream.use { out -> input.copyTo(out) }
+                            val outputStream = context.contentResolver.openOutputStream(output.uri)
+                                ?: throw IllegalStateException("د ویډیو فایل پرانیستل ممکن نه شول.")
+
+                            tempFile.inputStream().use { input ->
+                                outputStream.use { out -> input.copyTo(out) }
+                            }
+
+                            tempFile.delete()
+                            onStatus("ایډیټ بشپړ شو؛ نوې ویډیو په ټاکل شوي فولډر کې خوندي شوه.")
+                        } catch (error: Exception) {
+                            output?.delete()
+                            tempFile.delete()
+                            onStatus("د ویډیو خوندي کولو ستونزه: ${error.message}")
                         }
-                        tempFile.delete()
-                        onStatus("ایډیټ بشپړ شو؛ نوې ویډیو په ټاکل شوي فولډر کې خوندي شوه.")
-                    } catch (error: Exception) {
-                        tempFile.delete()
-                        onStatus("د ویډیو خوندي کولو ستونزه: ${error.message}")
                     }
                 }
 
