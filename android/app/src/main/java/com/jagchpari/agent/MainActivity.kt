@@ -92,6 +92,11 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
         }
         root.addView(title)
+        root.addView(makeButton("🔑 د Gemini کیلي تنظیم") {
+            showApiKeyDialog()
+        }, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(55)
+        ).apply { setMargins(0, dp(15), 0, dp(10)) })
 
         root.addView(makeButton("🎬 د ویډیو اتومات ایډیټ") {
             showVideoEditor()
@@ -191,8 +196,45 @@ class MainActivity : Activity() {
             if (video == null || folder == null) {
                 status.text = "لومړی فولډر او ویډیو انتخاب کړه."
             } else {
-                VideoExportEngine.export(this, video.uri, folder, selectedFilterId) { message ->
-                    runOnUiThread { status.text = message }
+                val userCommand = instruction.text.toString().trim()
+
+                if (userCommand.isBlank()) {
+                    status.text = "لومړی خپله لارښوونه ولیکه."
+                } else {
+                    status.text = "Gemini ستا لارښوونه تحلیلوي..."
+                    AIAnalysisEngine.analyze(this, userCommand) { result ->
+                        runOnUiThread {
+                            try {
+                                if (result.startsWith("د AI تحلیل ستونزه:")) {
+                                    throw Exception(result)
+                                }
+
+                                val clean = result
+                                    .removePrefix("```json")
+                                    .removePrefix("```")
+                                    .removeSuffix("```")
+                                    .trim()
+
+                                val json = org.json.JSONObject(clean)
+                                val filterId = json.optString("filterId", "")
+                                if (VideoFilterEngine.filters.none { it.id == filterId }) {
+                                    throw Exception("Gemini ناسم فلټر ټاکلی.")
+                                }
+
+                                val filterName =
+                                    VideoFilterEngine.getFilter(filterId).name
+                                status.text = "Gemini پلان: $filterName. ایډیټ پیلېږي..."
+
+                                VideoExportEngine.export(
+                                    this, video.uri, folder, filterId
+                                ) { message ->
+                                    runOnUiThread { status.text = message }
+                                }
+                            } catch (e: Exception) {
+                                status.text = "د AI پایلې ستونزه: ${e.message}"
+                            }
+                        }
+                    }
                 }
             }
         })
