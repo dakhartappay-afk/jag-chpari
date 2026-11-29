@@ -3,10 +3,14 @@ package com.jagchpari.agent
 import android.app.Activity
 import android.os.Bundle
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.widget.*
 
 class MainActivity : Activity() {
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -18,7 +22,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setBackgroundColor(Color.BLACK)
-            setPadding(16, 16, 16, 16)
+            setPadding(dp(16), dp(16), dp(16), dp(16))
         }
 
         val image = ImageView(this).apply {
@@ -33,17 +37,25 @@ class MainActivity : Activity() {
         val button = Button(this).apply {
             text = "CONTINUE"
             textSize = 18f
+            isAllCaps = false
             setTextColor(Color.WHITE)
-            setBackgroundTintList(android.content.res.ColorStateList.valueOf(
-                Color.rgb(20, 170, 90)
-            ))
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(20, 170, 90))
+                cornerRadius = dp(14).toFloat()
+            }
+            setPadding(dp(20), 0, dp(20), 0)
             setOnClickListener { showHome() }
         }
 
-        root.addView(button, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, 60
-        ))
+        val buttonParams = LinearLayout.LayoutParams(
+            dp(220), dp(56)
+        ).apply {
+            gravity = Gravity.CENTER
+            bottomMargin = dp(20)
+        }
 
+        root.addView(button, buttonParams)
         setContentView(root)
     }
 
