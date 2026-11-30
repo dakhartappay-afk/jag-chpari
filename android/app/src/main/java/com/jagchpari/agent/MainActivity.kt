@@ -67,7 +67,7 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
         ))
 
-        val button = makeButton("CONTINUE") { showHome() }
+        val button = makeButton("CONTINUE") { showChat() }
         root.addView(button, LinearLayout.LayoutParams(
             dp(220), dp(56)
         ).apply {
@@ -75,6 +75,150 @@ class MainActivity : Activity() {
             bottomMargin = dp(20)
         })
 
+        setContentView(root)
+    }
+
+
+    private fun showChat() {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            setBackgroundColor(Color.rgb(10, 20, 15))
+        }
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(8), 0, dp(16))
+        }
+
+        val logo = ImageView(this).apply {
+            setImageResource(R.drawable.welcome_art)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+            }
+            clipToOutline = true
+        }
+        header.addView(logo, LinearLayout.LayoutParams(dp(42), dp(42)))
+
+        val title = TextView(this).apply {
+            text = "  جګ څپری"
+            textSize = 24f
+            setTextColor(Color.rgb(80, 220, 130))
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        header.addView(title)
+        root.addView(header)
+
+        val scroll = ScrollView(this).apply {
+            fillViewport = true
+        }
+
+        val messages = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        fun addMessage(message: String, user: Boolean) {
+            val line = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = if (user) Gravity.END else Gravity.START
+                setPadding(0, dp(5), 0, dp(5))
+            }
+
+            val avatar = ImageView(this).apply {
+                setImageResource(R.drawable.welcome_art)
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                }
+                clipToOutline = true
+            }
+
+            val bubble = TextView(this).apply {
+                text = message
+                textSize = 16f
+                setTextColor(Color.WHITE)
+                setPadding(dp(13), dp(11), dp(13), dp(11))
+                background = GradientDrawable().apply {
+                    setColor(
+                        if (user) Color.rgb(25, 105, 65)
+                        else Color.rgb(38, 48, 42)
+                    )
+                    cornerRadius = dp(16).toFloat()
+                }
+            }
+
+            val avatarParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply {
+                setMargins(dp(4), 0, dp(4), 0)
+            }
+
+            val bubbleParams = LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+            ).apply {
+                setMargins(dp(4), 0, dp(4), 0)
+            }
+
+            if (user) {
+                line.addView(bubble, bubbleParams)
+                line.addView(avatar, avatarParams)
+            } else {
+                line.addView(avatar, avatarParams)
+                line.addView(bubble, bubbleParams)
+            }
+
+            messages.addView(line)
+        }
+
+        addMessage(
+            "سلام! زه جګ څپری یم. په پښتو کې راته ولیکه چې څه کار درته وکړم.",
+            false
+        )
+
+        scroll.addView(messages)
+        root.addView(scroll, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+
+        val composer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(10), 0, dp(4))
+        }
+
+        val input = EditText(this).apply {
+            hint = "خپله لارښوونه دلته ولیکه..."
+            textSize = 16f
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.LTGRAY)
+            minLines = 1
+            maxLines = 4
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setBackgroundColor(Color.rgb(38, 48, 42))
+        }
+
+        composer.addView(input, LinearLayout.LayoutParams(
+            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+        ))
+
+        val send = makeButton("➤") {
+            val message = input.text.toString().trim()
+            if (message.isNotEmpty()) {
+                addMessage(message, true)
+                addMessage(
+                    "ستا پیغام مې ترلاسه کړ. د ویډیو د واقعي ایډیټ نښلول به په بل پړاو کې بشپړوو.",
+                    false
+                )
+                input.text.clear()
+                scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+            }
+        }
+
+        composer.addView(send, LinearLayout.LayoutParams(dp(58), dp(52)).apply {
+            setMargins(dp(8), 0, 0, 0)
+        })
+
+        root.addView(composer)
         setContentView(root)
     }
 
