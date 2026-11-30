@@ -112,7 +112,7 @@ class MainActivity : Activity() {
         root.addView(header)
 
         val scroll = ScrollView(this).apply {
-            fillViewport = true
+            isFillViewport = true
         }
 
         val messages = LinearLayout(this).apply {
