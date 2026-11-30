@@ -18,6 +18,8 @@ class MainActivity : Activity() {
 
     private val folderRequest = 1001
     private var folderUri: Uri? = null
+    private var pendingChatPlan: org.json.JSONObject? = null
+    private var chatMessages: LinearLayout? = null
     private var selectedVideo: DocumentFile? = null
     private var videoFiles = listOf<DocumentFile>()
     private var selectedFilterId = "cinematic"
@@ -118,6 +120,7 @@ class MainActivity : Activity() {
         val messages = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
+        chatMessages = messages
 
         fun addMessage(message: String, user: Boolean) {
             val line = LinearLayout(this).apply {
@@ -205,11 +208,46 @@ class MainActivity : Activity() {
             val message = input.text.toString().trim()
             if (message.isNotEmpty()) {
                 addMessage(message, true)
-                addMessage(
-                    "ستا پیغام مې ترلاسه کړ. د ویډیو د واقعي ایډیټ نښلول به په بل پړاو کې بشپړوو.",
-                    false
-                )
                 input.text.clear()
+
+                if (ApiKeyStore.get(this) == null) {
+                    addMessage("لومړی د Gemini API کیلي تنظیم کړه.", false)
+                    showApiKeyDialog()
+                } else {
+                    addMessage("ستا لارښوونه څېړم...", false)
+
+                    AIAnalysisEngine.analyze(this, message) { result ->
+                        runOnUiThread {
+                            try {
+                                if (result.startsWith("د AI تحلیل ستونزه:")) {
+                                    addMessage(result, false)
+                                } else {
+                                    val json = org.json.JSONObject(result)
+                                    if (json.optBoolean("needsClarification")) {
+                                        val question = json.optString("clarificationQuestion")
+                                        addMessage(
+                                            question.ifBlank { "مهرباني وکړه خپله لارښوونه لږ روښانه کړه." },
+                                            false
+                                        )
+                                    } else {
+                                        pendingChatPlan = json
+                                        addMessage("ستا امر تحلیل شو. اوس د اجرا لپاره چمتووالی نیسم.", false)
+
+                                        if (folderUri == null) {
+                                            addMessage("مهرباني وکړه د موبایل هغه اصلي فولډر وټاکه چې ویډیوګانې پکې دي.", false)
+                                            chooseFolder()
+                                        } else {
+                                            executePendingChatPlan()
+                                        }
+                                    }
+                                }
+                            } catch (e: Exception) {
+                                addMessage("د Gemini ځواب په لوستلو کې ستونزه: ${e.message}", false)
+                            }
+                            scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+                        }
+                    }
+                }
                 scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
             }
         }
@@ -414,6 +452,67 @@ class MainActivity : Activity() {
         setContentView(root)
     }
 
+    private fun executePendingChatPlan() {
+        val plan = pendingChatPlan ?: return
+        val uri = folderUri
+        if (uri == null) {
+            addChatStatus("لومړی اصلي فولډر وټاکه.")
+            return
+        }
+        pendingChatPlan = null
+        addChatStatus("ستا امر اجرا کېږي...")
+        ChatExecutionEngine.execute(this, uri, plan) { message ->
+            runOnUiThread {
+                addChatStatus(message)
+            }
+        }
+    }
+
+    private fun addChatStatus(message: String) {
+        runOnUiThread {
+            val messages = chatMessages ?: return@runOnUiThread
+
+            val line = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.START
+                setPadding(0, dp(5), 0, dp(5))
+            }
+
+            val avatar = ImageView(this).apply {
+                setImageResource(R.drawable.welcome_art)
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                }
+                clipToOutline = true
+            }
+
+            val bubble = TextView(this).apply {
+                text = message
+                textSize = 16f
+                setTextColor(Color.WHITE)
+                setPadding(dp(13), dp(11), dp(13), dp(11))
+                background = GradientDrawable().apply {
+                    setColor(Color.rgb(38, 48, 42))
+                    cornerRadius = dp(16).toFloat()
+                }
+            }
+
+            line.addView(avatar, LinearLayout.LayoutParams(dp(34), dp(34)).apply {
+                setMargins(dp(4), 0, dp(4), 0)
+            })
+            line.addView(bubble, LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+            ).apply {
+                setMargins(dp(4), 0, dp(4), 0)
+            })
+
+            messages.addView(line)
+            val scroll = messages.parent as? ScrollView
+            scroll?.post { scroll.fullScroll(View.FOCUS_DOWN) }
+        }
+    }
+
     private fun chooseFolder() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
         intent.addFlags(
@@ -444,7 +543,11 @@ class MainActivity : Activity() {
             getSharedPreferences("JagChpari", MODE_PRIVATE)
                 .edit().putString("folder_uri", uri.toString()).apply()
 
-            scanVideos()
+            if (pendingChatPlan != null) {
+                executePendingChatPlan()
+            } else if (::status.isInitialized && ::selectedText.isInitialized && ::videoList.isInitialized) {
+                scanVideos()
+            }
         }
     }
 

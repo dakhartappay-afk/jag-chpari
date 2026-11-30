@@ -43,17 +43,31 @@ object VideoFilterEngine {
 
     @OptIn(UnstableApi::class)
     fun createEffects(id: String): List<Effect> {
-        val filter = getFilter(id)
-        val saturationChange = ((filter.saturation - 1f) * 100f)
-            .coerceIn(-100f, 100f)
-        val contrastValue = (filter.contrast - 1f).coerceIn(-1f, 1f)
+        if (id.isBlank()) return emptyList()
+        return createEffects(listOf(id))
+    }
 
-        return listOf(
-            Brightness(filter.brightness),
-            Contrast(contrastValue),
-            HslAdjustment.Builder()
-                .adjustSaturation(saturationChange)
-                .build()
-        )
+    @OptIn(UnstableApi::class)
+    fun createEffects(ids: List<String>): List<Effect> {
+        if (ids.isEmpty()) return emptyList()
+
+        val selectedFilters = ids.map { id ->
+            filters.firstOrNull { it.id.equals(id.trim(), ignoreCase = true) }
+                ?: throw IllegalArgumentException("ناسم فلټر پېژندل شوی: $id")
+        }
+
+        return selectedFilters.flatMap { filter ->
+            val saturationChange = ((filter.saturation - 1f) * 100f)
+                .coerceIn(-100f, 100f)
+            val contrastValue = (filter.contrast - 1f).coerceIn(-1f, 1f)
+
+            listOf(
+                Brightness(filter.brightness),
+                Contrast(contrastValue),
+                HslAdjustment.Builder()
+                    .adjustSaturation(saturationChange)
+                    .build()
+            )
+        }
     }
 }

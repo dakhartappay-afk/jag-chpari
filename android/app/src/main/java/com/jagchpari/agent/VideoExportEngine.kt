@@ -23,9 +23,26 @@ object VideoExportEngine {
         filterId: String,
         onStatus: (String) -> Unit
     ) {
+        export(
+            context,
+            sourceUri,
+            outputFolder,
+            if (filterId.isBlank()) emptyList() else listOf(filterId),
+            onStatus
+        )
+    }
+
+    @OptIn(UnstableApi::class)
+    fun export(
+        context: Context,
+        sourceUri: Uri,
+        outputFolder: DocumentFile,
+        filterIds: List<String>,
+        onStatus: (String) -> Unit
+    ) {
         val tempFile = File(context.cacheDir, "jagchpari_export_${System.currentTimeMillis()}.mp4")
         val editedItem = EditedMediaItem.Builder(MediaItem.fromUri(sourceUri))
-            .setEffects(Effects(listOf(), VideoFilterEngine.createEffects(filterId)))
+            .setEffects(Effects(listOf(), VideoFilterEngine.createEffects(filterIds)))
             .build()
 
         val transformer = Transformer.Builder(context)
@@ -54,7 +71,14 @@ object VideoExportEngine {
                             }
 
                             tempFile.delete()
-                            onStatus("ایډیټ بشپړ شو؛ نوې ویډیو په ټاکل شوي فولډر کې خوندي شوه.")
+                            if (!output.exists() || output.length() <= 0L) {
+                                throw IllegalStateException("خوندي شوې ویډیو تشه یا ورکه ده.")
+                            }
+                            val savedName = output.name ?: "نوې ویډیو"
+                            val folderName = outputFolder.name ?: "ټاکل شوی فولډر"
+                            onStatus(
+                                "ایډیټ بشپړ شو!\nفایل: $savedName\nویډیو دې دې فولډر ته ولېږله: $folderName"
+                            )
                         } catch (error: Exception) {
                             output?.delete()
                             tempFile.delete()

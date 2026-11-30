@@ -2,6 +2,7 @@ package com.jagchpari.agent
 
 import android.content.Context
 import org.json.JSONObject
+import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.concurrent.thread
@@ -19,35 +20,82 @@ object AIAnalysisEngine {
 
             try {
                 val key = ApiKeyStore.get(context)
-                    ?: throw Exception("لومړی د Gemini API کیلي ثبت کړه.")
+                    ?: throw Exception("لومړی د Gemini API کیلي تنظیم کړه.")
 
                 val prompt = """
-                    You are a professional video editing planner.
-                    Understand this user's Pashto instruction:
-                    "$instruction"
+You are Jag Chpari, a Pashto video editing command interpreter.
 
-                    Choose exactly one filterId from:
-                    natural, cinematic, golden, dark, vintage, vivid, soft,
-                    cool, warm, dramatic, matte, portrait, sunset, teal,
-                    bright, noir, pastel, forest, night, travel.
+Understand the user's Pashto instruction.
+Never invent folder names or video names.
+Never assume a filter is wanted unless explicitly requested.
+If no filter is requested, applyFilter must be false and filterId empty.
+If folder names or video selection are unclear, ask one short question in Pashto.
+If a scene's meaning is uncertain, do not decide to delete it.
+Preserve original videos.
+Do not claim that editing has already happened.
 
-                    Return only valid JSON with these fields:
-                    filterId, platform, aspectRatio, addTitle,
-                    addSubtitles, improveAudio, removeUnwantedParts,
-                    explanation.
-                    Use platform values: TikTok, YouTube, Facebook, Instagram, Other.
-                    Use aspectRatio values: 9:16, 16:9, 4:5, 1:1.
-                    Boolean fields must be true or false.
-                    Keep explanation short and simple.
-                """.trimIndent()
+User instruction:
+$instruction
+
+Return only valid JSON with exactly these fields:
+{
+  "operation": "edit, merge, extract_audio, or add_audio",
+  "sourceFolderName": "",
+  "destinationFolderName": "",
+  "videoNames": [],
+  "audioName": "",
+  "audioMode": "replace, mix, or empty",
+  "removeTechnicalDefects": false,
+  "removeIrrelevantScenes": false,
+  "mergeVideos": false,
+  "applyFilter": false,
+  "filterId": "",
+  "filterIds": [],
+  "filterCount": 0,
+  "backgroundEffect": "none",
+  "keepPersonSharp": false,
+  "needsClarification": false,
+  "clarificationQuestion": "",
+  "explanation": ""
+}
+
+Allowed filter IDs:
+natural, cinematic, golden, dark, vintage, vivid, soft,
+cool, warm, dramatic, matte, portrait, sunset, teal,
+bright, noir, pastel, forest, night, travel.
+
+For filter requests:
+- Put every requested filter ID in filterIds.
+- filterCount must equal the number of selected filters.
+- If the user asks for one, two, or five filters, select exactly that many suitable filters.
+- For a general request like "beautiful filter", choose suitable filters.
+- For grayscale video, use the noir filter.
+- If no filter is requested, keep applyFilter false, filterIds empty, and filterCount 0.
+- For background blur, set backgroundEffect to "blur".
+- For a grayscale background, set backgroundEffect to "grayscale".
+- If the person must remain clear and sharp, set keepPersonSharp true.
+- Do not claim background separation is possible unless the app can actually perform person segmentation.
+- Keep backgroundEffect "none" unless a background effect is explicitly requested.
+
+For extracting audio, set operation to extract_audio.
+For adding an audio file to a video, set operation to add_audio.
+For add_audio, audioName must identify the requested audio file.
+If the user does not say whether to replace the original sound or mix with it, ask in Pashto and set needsClarification true.
+Use audioMode replace when replacing the original sound, and mix when combining both sounds.
+For extract_audio, preserve the original video and request saving both files to the destination folder.
+Set mergeVideos true only when the user explicitly asks to combine videos.
+Set removeTechnicalDefects true only when requested.
+Set removeIrrelevantScenes true only when requested.
+Keep explanation and clarificationQuestion in simple Pashto.
+""".trimIndent()
 
                 val body = JSONObject()
                     .put(
                         "contents",
-                        org.json.JSONArray().put(
+                        JSONArray().put(
                             JSONObject().put(
                                 "parts",
-                                org.json.JSONArray().put(
+                                JSONArray().put(
                                     JSONObject().put("text", prompt)
                                 )
                             )
@@ -55,7 +103,9 @@ object AIAnalysisEngine {
                     )
                     .put(
                         "generationConfig",
-                        JSONObject().put("temperature", 0.2)
+                        JSONObject()
+                            .put("temperature", 0.1)
+                            .put("responseMimeType", "application/json")
                     )
 
                 connection = URL(
@@ -93,8 +143,48 @@ object AIAnalysisEngine {
                     .getJSONArray("parts")
                     .getJSONObject(0)
                     .getString("text")
+                    .trim()
 
-                onResult(text.trim())
+                val parsed = JSONObject(text)
+                val requestedIds = parsed.optJSONArray("filterIds") ?: JSONArray()
+
+                if (parsed.optBoolean("applyFilter")) {
+                    val ids = if (requestedIds.length() > 0) {
+                        requestedIds
+                    } else {
+                        JSONArray().put(parsed.optString("filterId"))
+                    }
+
+                    if (ids.length() == 0) {
+                        throw Exception("فلټر نه دی ټاکل شوی.")
+                    }
+
+                    val selectedIds = (0 until ids.length()).map {
+                        ids.optString(it).trim()
+                    }
+
+                    val invalid = selectedIds.firstOrNull { id ->
+                        VideoFilterEngine.filters.none { it.id == id }
+                    }
+
+                    if (invalid != null) {
+                        throw Exception("ناسم فلټر ټاکل شوی: $invalid")
+                    }
+
+                    if (parsed.optInt("filterCount", ids.length()) != ids.length()) {
+                        throw Exception("د فلټرونو شمېر له لېست سره برابر نه دی.")
+                    }
+
+                    parsed.put("filterIds", JSONArray(selectedIds))
+                    parsed.put("filterId", selectedIds.first())
+                    parsed.put("filterCount", selectedIds.size)
+                } else {
+                    parsed.put("filterIds", JSONArray())
+                    parsed.put("filterId", "")
+                    parsed.put("filterCount", 0)
+                }
+
+                onResult(parsed.toString())
 
             } catch (error: Exception) {
                 onResult("د AI تحلیل ستونزه: ${error.message}")
