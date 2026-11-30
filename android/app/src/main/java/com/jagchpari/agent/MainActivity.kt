@@ -246,14 +246,23 @@ class MainActivity : Activity() {
 
         videoList = ListView(this).apply {
             dividerHeight = dp(1)
+            choiceMode = ListView.CHOICE_MODE_SINGLE
+            isClickable = true
+            isFocusable = true
+            descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
         }
         root.addView(videoList, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
         ))
 
-        videoList.setOnItemClickListener { _, _, position, _ ->
-            selectedVideo = videoFiles[position]
-            selectedText.text = "انتخاب شوې ویډیو: ${selectedVideo?.name}"
+        videoList.setOnItemClickListener { _, view, position, _ ->
+            if (position in videoFiles.indices) {
+                selectedVideo = videoFiles[position]
+                videoList.setItemChecked(position, true)
+                view?.setBackgroundColor(Color.rgb(35, 90, 55))
+                selectedText.text = "انتخاب شوې ویډیو: ${selectedVideo?.name}"
+                status.text = "ویډیو په بریالیتوب انتخاب شوه."
+            }
         }
 
         folderUri?.let { scanVideos() }
