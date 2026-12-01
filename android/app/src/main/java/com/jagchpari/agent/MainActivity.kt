@@ -20,6 +20,7 @@ class MainActivity : Activity() {
     private var folderUri: Uri? = null
     private var pendingChatPlan: org.json.JSONObject? = null
     private var chatMessages: LinearLayout? = null
+    private val chatHistory = mutableListOf<org.json.JSONObject>()
     private var selectedVideo: DocumentFile? = null
     private var videoFiles = listOf<DocumentFile>()
     private var selectedFilterId = "cinematic"
@@ -34,7 +35,58 @@ class MainActivity : Activity() {
         val saved = getSharedPreferences("JagChpari", MODE_PRIVATE)
             .getString("folder_uri", null)
         folderUri = saved?.let { Uri.parse(it) }
+        loadChatHistory()
         showWelcome()
+    }
+
+    private fun loadChatHistory() {
+        val raw = getSharedPreferences("JagChpari", MODE_PRIVATE)
+            .getString("chat_history", null) ?: return
+
+        try {
+            val array = org.json.JSONArray(raw)
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                val role = item.optString("role")
+                val text = item.optString("text")
+                if ((role == "user" || role == "assistant") && text.isNotBlank()) {
+                    chatHistory.add(item)
+                }
+            }
+            while (chatHistory.size > 30) {
+                chatHistory.removeAt(0)
+            }
+        } catch (_: Exception) {
+            chatHistory.clear()
+        }
+    }
+
+    private fun recordChat(role: String, message: String) {
+        if ((role != "user" && role != "assistant") || message.isBlank()) return
+
+        chatHistory.add(
+            org.json.JSONObject()
+                .put("role", role)
+                .put("text", message.take(4000))
+        )
+
+        while (chatHistory.size > 30) {
+            chatHistory.removeAt(0)
+        }
+
+        val array = org.json.JSONArray()
+        chatHistory.forEach { array.put(it) }
+
+        getSharedPreferences("JagChpari", MODE_PRIVATE)
+            .edit()
+            .putString("chat_history", array.toString())
+            .apply()
+    }
+
+    private fun getChatHistory(): org.json.JSONArray {
+        val array = org.json.JSONArray()
+        chatHistory.forEach { array.put(it) }
+        return array
     }
 
     private fun makeButton(textValue: String, action: () -> Unit): Button {
@@ -208,28 +260,33 @@ class MainActivity : Activity() {
             val message = input.text.toString().trim()
             if (message.isNotEmpty()) {
                 addMessage(message, true)
+                recordChat("user", message)
                 input.text.clear()
 
                 if (ApiKeyStore.get(this) == null) {
+                    recordChat("assistant", "لومړی د Gemini API کیلي تنظیم کړه.")
                     addMessage("لومړی د Gemini API کیلي تنظیم کړه.", false)
                     showApiKeyDialog()
                 } else {
                     addMessage("ستا لارښوونه څېړم...", false)
 
-                    AIAnalysisEngine.analyze(this, message) { result ->
+                    AIAnalysisEngine.analyze(this, message, getChatHistory()) { result ->
                         runOnUiThread {
                             try {
                                 if (result.startsWith("د AI تحلیل ستونزه:")) {
+                                    recordChat("assistant", result)
                                     addMessage(result, false)
                                 } else {
                                     val json = org.json.JSONObject(result)
                                     if (json.optBoolean("needsClarification")) {
                                         val question = json.optString("clarificationQuestion")
+                                        recordChat("assistant", question.ifBlank { "مهرباني وکړه خپله لارښوونه لږ روښانه کړه." })
                                         addMessage(
                                             question.ifBlank { "مهرباني وکړه خپله لارښوونه لږ روښانه کړه." },
                                             false
                                         )
                                     } else {
+                                        recordChat("assistant", json.optString("explanation").ifBlank { "امر تحلیل شو او د اجرا لپاره چمتو دی." })
                                         pendingChatPlan = json
                                         addMessage("ستا امر تحلیل شو. اوس د اجرا لپاره چمتووالی نیسم.", false)
 

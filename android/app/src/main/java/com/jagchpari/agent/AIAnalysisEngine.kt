@@ -13,6 +13,7 @@ object AIAnalysisEngine {
     fun analyze(
         context: Context,
         instruction: String,
+        history: JSONArray = JSONArray(),
         onResult: (String) -> Unit
     ) {
         thread {
@@ -26,7 +27,22 @@ object AIAnalysisEngine {
 You are Jag Chpari, a Pashto video editing command interpreter.
 
 Understand the user's Pashto instruction.
+
+CONVERSATION HISTORY RULES:
+- Read the supplied conversation history from oldest to newest.
+- Use relevant earlier user messages when understanding the latest request.
+- Reuse exact folder and destination names already supplied by the user.
+- Never ask again for information that is clearly present in the history.
+- Treat the latest user instruction as the current request.
+- Do not invent names or claim an operation has been completed.
+
 Never invent folder names or video names.
+CRITICAL NAME PRESERVATION RULES:
+- Copy sourceFolderName and destinationFolderName exactly as the user typed them, preserving EVERY word and space.
+- NEVER shorten a multi-word folder name to its first word.
+- NEVER translate, transliterate, autocorrect, or change Pashto folder names.
+- Copy every video filename exactly, including all digits, underscores, spaces, and file extension.
+- If the exact complete folder name or filename is uncertain, set needsClarification=true and ask the user. Never guess.
 Never assume a filter is wanted unless explicitly requested.
 If no filter is requested, applyFilter must be false and filterId empty.
 If folder names or video selection are unclear, ask one short question in Pashto.
@@ -34,7 +50,10 @@ If a scene's meaning is uncertain, do not decide to delete it.
 Preserve original videos.
 Do not claim that editing has already happened.
 
-User instruction:
+Conversation history (JSON, oldest to newest):
+$history
+
+Latest user instruction:
 $instruction
 
 Return only valid JSON with exactly these fields:
